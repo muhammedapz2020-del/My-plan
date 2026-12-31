@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>My New Year Plan 2027</title>
+<meta name="claude:search" content="A habit tracker and New Year planner for 2027. Tick daily tasks such as prayers, gym and reading, see the day's percentage and level, review the month on a calendar, and follow month-by-month goals.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0f7a55">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--bg:#f4f6f3;--card:#fff;--ink:#17221d;--mute:#5d6b63;--line:#dde3de;--acc:#0f7a55;--soft:#e3f1ea}
+@media (prefers-color-scheme:dark){:root{--bg:#101613;--card:#19211d;--ink:#e9efeb;--mute:#9aaaa1;--line:#2b3630;--acc:#3fbf8d;--soft:#1d332a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:640px;margin:0 auto;padding:16px}h1{font-size:1.5rem;margin:4px 0}h2{font-size:1rem;margin:0 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:12px 0}
+button,input{font:inherit;color:inherit}button{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px;cursor:pointer}
+nav{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:10px 0}nav button[aria-current=true]{background:var(--acc);border-color:var(--acc);color:var(--card);font-weight:600}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px}.mute{color:var(--mute);font-size:.85rem}
+label.task{display:flex;gap:12px;align-items:center;padding:10px 4px;border-top:1px solid var(--line);cursor:pointer}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc);flex:none}input:checked+span{text-decoration:line-through;color:var(--mute)}
+.bar{height:12px;background:var(--soft);border-radius:8px;overflow:hidden;margin:8px 0}.bar i{display:block;height:100%;background:var(--acc);transition:width .3s}
+.big{font-size:2.6rem;font-weight:700;line-height:1.1}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}.cal button{padding:4px 0;min-width:0;font-size:.8rem}.cal b{display:block;font-size:.75rem}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<h1>My New Year Plan 2027</h1>
+<div class="mute" id="status">Loading your ticks…</div>
+<nav id="nav"></nav>
+<div id="view"></div>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const ALL=[0,1,2,3,4,5,6];
+const H=(id,g,n,d=ALL)=>({id,g,n,d});
+const DEFAULT=[H('fajr','Namaz','Fajr'),H('dhuhr','Namaz','Dhuhr / Jumu\'ah'),H('asr','Namaz','Asr'),H('maghrib','Namaz','Maghrib'),H('isha','Namaz','Isha'),H('quran','Namaz','Quran – at least 1 page'),
+H('gym','Health','Gym – 45 minutes',[1,3,5]),H('walk','Health','Walk – 20 minutes',[0,2,4,6]),H('water','Health','Drink enough water'),H('sleep','Health','In bed on time (7–8 hours sleep)'),
+H('read','Growth','Read a book – 10 pages'),H('learn','Growth','Learn something (English / study) – 20 minutes',[1,2,3,4,5]),
+H('family','Life','Talk with family'),H('phone','Life','No phone 30 minutes before bed'),H('plan','Life','Plan tomorrow – 5 minutes')];
+const MONTHS=[
+['Start small',['Pray all 5 on time most days','Gym 3 days a week, light weights','Choose your first book']],
+['Ramadan (about 8 Feb – 9 Mar, moon sighting)',['Daily Quran target for Ramadan','Light gym after iftar, or walking','Give sadaqah']],
+['Keep the Ramadan habits',['Keep one extra worship habit after Eid','Return to 3 gym days','Finish book 1']],
+['Build strength',['Increase gym weights slowly','Finish book 2','Review money and set a savings goal']],
+['Family and Eid al-Adha (about 16–17 May)',['Plan time with family for Eid','Keep gym 3 days a week','Finish book 3']],
+['Half-year check',['Look at your monthly percentages','Drop or change habits that do not work','Note progress in fitness']],
+['Outdoors',['One long walk each weekend','Finish book 4','Cook healthy meals 3 times a week']],
+['Learn a skill',['Pick one work or business skill','Practise it 3 times a week','Finish book 5']],
+['Reset routine',['Fix sleep time again','Try a 4th gym day if ready','Finish book 6']],
+['Work and career',['Write down one career goal','Take one step towards it','Finish book 7']],
+['Winter strength',['Keep gym going in dark weather','Fix a Fajr wake-up routine','Finish book 8']],
+['Review the year',['Compare with January','Write what changed in your life','Set goals for 2028']]];
+
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const parse=s=>{const[a,b,c]=s.split('-').map(Number);return new Date(a,b-1,c)};
+const today=()=>iso(new Date());
+let S={habits:DEFAULT,goals:{},days:{}},tab='today',sel=today(),mon=new Date(),ready=false,db=null,base='',chain=Promise.resolve();
+const KEY='newyear2027';
+try{const l=JSON.parse(localStorage.getItem(KEY));if(l&&l.habits)S=l}catch(e){}
+
+function save(path,data){
+  try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
+  if(!db)return;
+  const copy=JSON.parse(JSON.stringify(data));
+  chain=chain.then(()=>db.doc(base+path).set(copy)).then(()=>$('#status').textContent='Saved').catch(()=>$('#status').textContent='Could not save online. Kept in this browser only.');
+}
+const saveSettings=()=>save('/settings',{habits:S.habits,goals:S.goals});
+
+const scheduled=k=>S.habits.filter(h=>h.d.includes(parse(k).getDay()));
+function due(k){const r=S.days[k];if(r&&k<today())return r.due;return scheduled(k).map(h=>h.id)}
+function pct(k){const d=due(k),r=S.days[k];return d.length&&r?Math.round(100*d.filter(i=>r.done.includes(i)).length/d.length):0}
+const level=p=>p>=90?'Excellent ⭐':p>=70?'Strong 💪':p>=40?'Building 🌱':'Starting';
+function avg(y,m){
+  const first=Object.keys(S.days).sort()[0];
+  const start=first&&first<'2027-01-01'?first:'2027-01-01';
+  let t=0,n=0;const last=new Date(y,m+1,0).getDate();
+  for(let i=1;i<=last;i++){const k=iso(new Date(y,m,i));if(k>=start&&k<=today()){t+=pct(k);n++}}
+  return n?Math.round(t/n):null;
+}
+const bar=p=>`<div class="bar"><i style="width:${p}%"></i></div>`;
+
+const views={
+today(){
+  const d=due(sel),r=S.days[sel]||{done:[]},p=pct(sel),future=sel>today();
+  let h=`<div class="card"><div class="row"><button data-a="prev" aria-label="Previous day">‹</button><strong>${parse(sel).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</strong><button data-a="next" aria-label="Next day">›</button></div>
+  <div class="big">${p}%</div>${bar(p)}<div>Level: <strong>${level(p)}</strong> · ${d.filter(i=>r.done.includes(i)).length} of ${d.length} done</div>${future?'<div class="mute">You can tick this day when it comes.</div>':''}</div>`;
+  for(const g of [...new Set(S.habits.map(x=>x.g))]){
+    const items=S.habits.filter(x=>x.g===g&&d.includes(x.id));
+    if(items.length)h+=`<div class="card"><h2>${esc(g)}</h2>${items.map(x=>`<label class="task"><input type="checkbox" data-h="${esc(x.id)}" ${r.done.includes(x.id)?'checked':''} ${future||!ready?'disabled':''}><span>${esc(x.n)}</span></label>`).join('')}</div>`;
+  }
+  return h+`<div class="card"><h2>Daily flow</h2><div><b>After Fajr:</b> Quran, then read 10 pages</div><div><b>Daytime:</b> work, Dhuhr and Asr on time, water</div><div><b>After work:</b> gym or walk, Maghrib</div><div><b>After Isha:</b> family, plan tomorrow, phone away, sleep</div></div>`;
+},
+month(){
+  const y=mon.getFullYear(),m=mon.getMonth(),a=avg(y,m),last=new Date(y,m+1,0).getDate(),off=(new Date(y,m,1).getDay()+6)%7;
+  let h=`<div class="card"><div class="row"><button data-a="mprev" aria-label="Previous month">‹</button><strong>${mon.toLocaleDateString('en-GB',{month:'long',year:'numeric'})}</strong><button data-a="mnext" aria-label="Next month">›</button></div>
+  <div class="big">${a===null?'—':a+'%'}</div>${bar(a||0)}<div>${a===null?'No days to score yet.':'Month level: <strong>'+level(a)+'</strong>'}</div></div><div class="card"><div class="cal">${['Mo','Tu','We','Th','Fr','Sa','Su'].map(x=>`<span class="mute">${x}</span>`).join('')}${'<span></span>'.repeat(off)}`;
+  for(let i=1;i<=last;i++){const k=iso(new Date(y,m,i)),p=pct(k);h+=`<button data-day="${k}" style="${S.days[k]?`background:color-mix(in srgb,var(--acc) ${Math.round(p*.55)}%,var(--card))`:''}">${i}<b>${S.days[k]?p+'%':'·'}</b></button>`}
+  h+='</div><div class="mute">Tap a day to open it.</div></div><div class="card"><h2>Each habit this month</h2>';
+  for(const x of S.habits){
+    let done=0,total=0;
+    for(let i=1;i<=last;i++){const k=iso(new Date(y,m,i));if(k<=today()&&S.days[k]&&due(k).includes(x.id)){total++;if(S.days[k].done.includes(x.id))done++}}
+    if(total){const p=Math.round(100*done/total);h+=`<div class="row"><span>${esc(x.n)}</span><span>${done}/${total}</span></div>${bar(p)}`}
+  }
+  return h+'<div class="mute">Counts the days where you ticked something.</div></div>';
+},
+year(){
+  return MONTHS.map(([t,g],m)=>{const n=g.filter((_,i)=>S.goals[m+'-'+i]).length;
+    return `<div class="card"><div class="row"><h2>${new Date(2027,m).toLocaleDateString('en-GB',{month:'long'})} – ${t}</h2><span class="mute">${Math.round(100*n/g.length)}%</span></div>${g.map((x,i)=>`<label class="task"><input type="checkbox" data-g="${m}-${i}" ${S.goals[m+'-'+i]?'checked':''} ${ready?'':'disabled'}><span>${x}</span></label>`).join('')}</div>`}).join('');
+},
+edit(){
+  const names=['Su','Mo','Tu','We','Th','Fr','Sa'];
+  return `<div class="card"><h2>Add a habit</h2><div class="row"><input id="new" placeholder="e.g. Morning stretch" style="flex:1;min-width:0;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--card)"><button data-a="add" ${ready?'':'disabled'}>Add</button></div></div><div class="card"><h2>Choose days for each habit</h2>${S.habits.map(x=>`<div style="border-top:1px solid var(--line);padding:8px 0"><div class="row"><span>${esc(x.n)}</span><button data-del="${esc(x.id)}">Remove</button></div><div style="display:flex;gap:4px;margin-top:6px;flex-wrap:wrap">${ALL.map(i=>`<button data-d="${i}" data-id="${esc(x.id)}" aria-pressed="${x.d.includes(i)}" style="padding:4px 8px;${x.d.includes(i)?'background:var(--soft);border-color:var(--acc)':'opacity:.5'}">${names[i]}</button>`).join('')}</div></div>`).join('')}</div><div class="card"><h2>Backup</h2><button onclick="backup()">Save backup file</button><p class="mute">Restore from a backup (replaces the ticks on this phone):</p><input type="file" id="restore" accept=".json"></div>`;
+}};
+
+let armed='';
+function render(){
+  $('#nav').innerHTML=[['today','Today'],['month','Month'],['year','Year plan'],['edit','Edit']].map(([k,n])=>`<button data-t="${k}" aria-current="${tab===k}">${n}</button>`).join('');
+  const typed=$('#new')?.value;
+  $('#view').innerHTML=views[tab]();
+  if(typed&&$('#new'))$('#new').value=typed;
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;const ds=b.dataset;
+  if(ds.t)tab=ds.t;
+  else if(ds.day){sel=ds.day;tab='today'}
+  else if(ds.a==='prev'||ds.a==='next'){const d=parse(sel);d.setDate(d.getDate()+(ds.a==='next'?1:-1));sel=iso(d)}
+  else if(ds.a==='mprev'||ds.a==='mnext')mon=new Date(mon.getFullYear(),mon.getMonth()+(ds.a==='mnext'?1:-1),1);
+  else if(!ready)return;
+  else if(ds.a==='add'){const n=$('#new').value.trim();if(!n)return;S.habits=[...S.habits,H('h'+Date.now(),'My habits',n)];$('#new').value='';saveSettings()}
+  else if(ds.del){if(armed!==ds.del){armed=ds.del;b.textContent='Tap again';return}S.habits=S.habits.filter(x=>x.id!==ds.del);saveSettings()}
+  else if(ds.d){S.habits=S.habits.map(x=>x.id!==ds.id?x:{...x,d:x.d.includes(+ds.d)?x.d.filter(i=>i!==+ds.d):[...x.d,+ds.d]});saveSettings()}
+  render();
+});
+document.addEventListener('change',e=>{
+  const t=e.target,{h,g}=t.dataset;
+  if(h){const r=S.days[sel]||{done:[]};const done=r.done.filter(i=>i!==h);if(t.checked)done.push(h);S.days[sel]={done,due:due(sel)};save('/log/days/'+sel,S.days[sel]);render()}
+  else if(g){S.goals={...S.goals,[g]:t.checked};saveSettings();render()}
+});
+
+render();
+function local(msg){if(ready)return;ready=true;$('#status').textContent=msg;render()}
+local('Ticks are saved on this phone.');
+navigator.storage?.persist?.();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+function backup(){
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));
+  a.download='new-year-plan-backup.json';a.click();
+}
+document.addEventListener('change',async e=>{
+  if(e.target.id!=='restore')return;
+  try{const v=JSON.parse(await e.target.files[0].text());
+    if(!Array.isArray(v.habits)||!v.days||!v.goals)throw 0;
+    S=v;localStorage.setItem(KEY,JSON.stringify(S));$('#status').textContent='Backup restored.';render()}
+  catch(x){$('#status').textContent='That file is not a backup from this app.'}
+});
+</script>
+</body>
+</html>
